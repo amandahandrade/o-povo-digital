@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O Povo - recorte manual</title>
+<style>
+  :root { --fundo: #f4f1ea; --texto: #222; --borda: #bbb; --destaque: #c0392b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--fundo); color: var(--texto); }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--borda); background: #fff; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  button, select, input { font: inherit; padding: 4px 10px; }
+  main { display: flex; gap: 16px; padding: 12px; align-items: flex-start; }
+  #area { position: relative; user-select: none; cursor: crosshair; line-height: 0; }
+  #area img { max-height: calc(100vh - 90px); max-width: 70vw; display: block; }
+  #ret { position: absolute; border: 2px solid var(--destaque); background: rgba(192,57,43,.12); display: none; pointer-events: none; }
+  aside { min-width: 260px; max-width: 340px; font-size: 14px; line-height: 1.5; }
+  .status { font-weight: 600; }
+  .ok { color: #1e7d32; } .falta { color: var(--destaque); }
+  kbd { border: 1px solid var(--borda); border-radius: 3px; padding: 0 4px; background: #fff; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Recorte manual</h1>
+  <button id="ant" title="Tecla A">&larr; Anterior</button>
+  <select id="sel" aria-label="Imagem"></select>
+  <button id="prox" title="Tecla D">Próxima &rarr;</button>
+  <label><input type="checkbox" id="torto"> Torta</label>
+  <label><input type="checkbox" id="pular"> Não recortar</label>
+  <button id="limpar">Limpar</button>
+  <button id="exportar"><strong>Baixar recortes.csv</strong></button>
+</header>
+<main>
+  <div id="area"><img id="img" alt="Miniatura da página"><div id="ret"></div></div>
+  <aside>
+    <p class="status" id="status"></p>
+    <p id="progresso"></p>
+    <p><strong>Como usar</strong><br>
+      1. Arraste o mouse da borda superior esquerda até a inferior direita da página.<br>
+      2. Deixe uma pequena margem em volta do papel.<br>
+      3. Marque <em>Torta</em> se a página estiver inclinada.<br>
+      4. Marque <em>Não recortar</em> se a imagem deve ficar como está.<br>
+      5. Avance com <kbd>D</kbd> e volte com <kbd>A</kbd>.<br>
+      6. Ao terminar, clique em <strong>Baixar recortes.csv</strong>.</p>
+    <p>O trabalho fica salvo neste navegador, mas baixe o CSV de vez em quando como cópia de segurança.</p>
+  </aside>
+</main>
+<script>
+const LISTA = ["OPOVO_001", "OPOVO_002", "OPOVO_003", "OPOVO_004", "OPOVO_005", "OPOVO_006", "OPOVO_007", "OPOVO_008", "OPOVO_009", "OPOVO_010", "OPOVO_011", "OPOVO_012", "OPOVO_013", "OPOVO_014", "OPOVO_018", "OPOVO_020", "OPOVO_022", "OPOVO_024", "OPOVO_026", "OPOVO_028", "OPOVO_030", "OPOVO_032", "OPOVO_034", "OPOVO_036", "OPOVO_038", "OPOVO_040", "OPOVO_042", "OPOVO_046", "OPOVO_052", "OPOVO_058", "OPOVO_060", "OPOVO_062", "OPOVO_064", "OPOVO_068", "OPOVO_072", "OPOVO_078", "OPOVO_084", "OPOVO_086", "OPOVO_088", "OPOVO_090", "OPOVO_094", "OPOVO_096", "OPOVO_098", "OPOVO_100", "OPOVO_102", "OPOVO_104", "OPOVO_106", "OPOVO_108", "OPOVO_110", "OPOVO_112", "OPOVO_114", "OPOVO_116", "OPOVO_118", "OPOVO_120", "OPOVO_122", "OPOVO_124", "OPOVO_126", "OPOVO_128", "OPOVO_130", "OPOVO_132", "OPOVO_134", "OPOVO_136", "OPOVO_138", "OPOVO_140", "OPOVO_142", "OPOVO_144", "OPOVO_146", "OPOVO_148", "OPOVO_152", "OPOVO_154", "OPOVO_156", "OPOVO_158", "OPOVO_160", "OPOVO_162", "OPOVO_164", "OPOVO_166", "OPOVO_168", "OPOVO_170", "OPOVO_172", "OPOVO_174", "OPOVO_176", "OPOVO_178", "OPOVO_180", "OPOVO_184", "OPOVO_186", "OPOVO_188", "OPOVO_190", "OPOVO_192", "OPOVO_194", "OPOVO_196", "OPOVO_198", "OPOVO_202", "OPOVO_204", "OPOVO_206", "OPOVO_208", "OPOVO_210", "OPOVO_212", "OPOVO_216", "OPOVO_218", "OPOVO_220", "OPOVO_228", "OPOVO_349", "OPOVO_353", "OPOVO_357", "OPOVO_613", "OPOVO_672", "OPOVO_674", "OPOVO_676", "OPOVO_678", "OPOVO_691", "OPOVO_692", "OPOVO_693", "OPOVO_694", "OPOVO_695", "OPOVO_696"];
+const PASTA = '/miniaturas/';
+const CHAVE = 'opovo-recortes-v1';
+let dados = {};
+try { dados = JSON.parse(localStorage.getItem(CHAVE) || '{}'); } catch (e) { dados = {}; }
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(dados)); } catch (e) {} }
+
+const img = document.getElementById('img'), ret = document.getElementById('ret'), area = document.getElementById('area');
+const sel = document.getElementById('sel'), torto = document.getElementById('torto'), pular = document.getElementById('pular');
+let i = 0, inicio = null;
+
+LISTA.forEach((n, k) => { const o = document.createElement('option'); o.value = k; o.textContent = n; sel.appendChild(o); });
+
+function atual() { return dados[LISTA[i]] || {}; }
+function escala() { return img.naturalWidth / img.clientWidth; }
+
+function desenhar() {
+  const r = atual().r;
+  if (!r || !img.naturalWidth) { ret.style.display = 'none'; return; }
+  const s = escala();
+  Object.assign(ret.style, { display: 'block', left: r[0] / s + 'px', top: r[1] / s + 'px', width: r[2] / s + 'px', height: r[3] / s + 'px' });
+}
+function atualizarTexto() {
+  const a = atual();
+  const st = document.getElementById('status');
+  if (a.pular) { st.textContent = LISTA[i] + ': não recortar'; st.className = 'status ok'; }
+  else if (a.r) { st.textContent = LISTA[i] + ': recorte marcado'; st.className = 'status ok'; }
+  else { st.textContent = LISTA[i] + ': falta marcar'; st.className = 'status falta'; }
+  const feitos = LISTA.filter(n => dados[n] && (dados[n].r || dados[n].pular)).length;
+  document.getElementById('progresso').textContent = `Concluídas: ${feitos} de ${LISTA.length}`;
+}
+function abrir(k) {
+  i = Math.max(0, Math.min(LISTA.length - 1, k));
+  sel.value = i;
+  const a = atual();
+  torto.checked = !!a.torto; pular.checked = !!a.pular;
+  ret.style.display = 'none';
+  img.src = PASTA + LISTA[i] + '.jpg';
+  atualizarTexto();
+}
+img.onload = desenhar;
+window.addEventListener('resize', desenhar);
+
+function pos(ev) {
+  const b = img.getBoundingClientRect(), s = escala();
+  const x = Math.max(0, Math.min(b.width, ev.clientX - b.left)), y = Math.max(0, Math.min(b.height, ev.clientY - b.top));
+  return [x * s, y * s];
+}
+area.addEventListener('mousedown', ev => { ev.preventDefault(); inicio = pos(ev); });
+window.addEventListener('mousemove', ev => {
+  if (!inicio) return;
+  const p = pos(ev);
+  const r = [Math.min(inicio[0], p[0]), Math.min(inicio[1], p[1]), Math.abs(p[0] - inicio[0]), Math.abs(p[1] - inicio[1])];
+  dados[LISTA[i]] = Object.assign(atual(), { r: r.map(Math.round), w: img.naturalWidth, h: img.naturalHeight });
+  desenhar();
+});
+window.addEventListener('mouseup', () => {
+  if (!inicio) return;
+  inicio = null;
+  const a = atual();
+  if (a.r && (a.r[2] < 10 || a.r[3] < 10)) delete a.r;
+  salvar(); desenhar(); atualizarTexto();
+});
+torto.onchange = () => { dados[LISTA[i]] = Object.assign(atual(), { torto: torto.checked }); salvar(); };
+pular.onchange = () => { dados[LISTA[i]] = Object.assign(atual(), { pular: pular.checked }); salvar(); atualizarTexto(); };
+document.getElementById('limpar').onclick = () => { delete dados[LISTA[i]]; salvar(); abrir(i); };
+document.getElementById('ant').onclick = () => abrir(i - 1);
+document.getElementById('prox').onclick = () => abrir(i + 1);
+sel.onchange = () => abrir(+sel.value);
+document.addEventListener('keydown', ev => {
+  if (ev.target.tagName === 'SELECT') return;
+  if (ev.key === 'd' || ev.key === 'D') abrir(i + 1);
+  if (ev.key === 'a' || ev.key === 'A') abrir(i - 1);
+});
+document.getElementById('exportar').onclick = () => {
+  const linhas = ['arquivo,x,y,largura,altura,miniatura_largura,miniatura_altura,torta,nao_recortar'];
+  LISTA.forEach(n => {
+    const a = dados[n]; if (!a) return;
+    const r = a.r || ['', '', '', ''];
+    linhas.push([n, ...r, a.w || '', a.h || '', a.torto ? 'sim' : 'nao', a.pular ? 'sim' : 'nao'].join(','));
+  });
+  const blob = new Blob([linhas.join('\r\n') + '\r\n'], { type: 'text/csv' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob); link.download = 'recortes.csv'; link.click();
+};
+abrir(0);
+</script>
+</body>
+</html>

@@ -2,10 +2,12 @@
 # Os arquivos de entrada nunca sao alterados.
 # Uso:
 #   powershell -ExecutionPolicy Bypass -File scripts\converter-piramidal.ps1 -Entrada C:\pasta\entrada -Saida C:\pasta\saida
+# Opcional: -Excluir C:\pasta\lista.txt (um nome de arquivo por linha, sem extensao, que nao deve ser convertido)
 
 param(
     [Parameter(Mandatory = $true)][string]$Entrada,
-    [Parameter(Mandatory = $true)][string]$Saida
+    [Parameter(Mandatory = $true)][string]$Saida,
+    [string]$Excluir
 )
 
 if (-not (Get-Command vips -ErrorAction SilentlyContinue)) {
@@ -18,7 +20,9 @@ if ((Resolve-Path $Entrada).Path -eq [System.IO.Path]::GetFullPath($Saida)) {
 }
 
 New-Item -ItemType Directory -Force -Path $Saida | Out-Null
-$arquivos = Get-ChildItem -Path $Entrada -File | Where-Object { $_.Extension -match '^\.tiff?$' } | Sort-Object Name
+$excluidos = @()
+if ($Excluir) { $excluidos = Get-Content $Excluir | ForEach-Object { $_.Trim() } | Where-Object { $_ } }
+$arquivos = Get-ChildItem -Path $Entrada -File | Where-Object { $_.Extension -match '^\.tiff?$' -and $excluidos -notcontains $_.BaseName } | Sort-Object Name
 $total = $arquivos.Count
 $i = 0
 $erros = @()

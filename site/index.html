@@ -4,7 +4,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>O Povo - teste do Mirador</title>
+    <title>O Povo - visualizador de estudo</title>
     <style>
         html,
         body {
@@ -27,7 +27,7 @@
         Mirador.viewer({
             id: 'viewer',
             language: 'pt-BR',
-            windows: [{ manifestId: 'http://localhost:8000/manifesto.json' }]
+            windows: [{ manifestId: new URL('manifesto.json', window.location.href).href }]
         });
     </script>
 </body>
