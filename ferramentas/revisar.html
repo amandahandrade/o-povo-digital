@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>O Povo - revisar e corrigir</title>
+<style>
+  :root { --fundo: #f4f1ea; --texto: #222; --borda: #ccc; --ok: #1e7d32; --recorte: #d35400; --foto: #c0392b; --duvida: #2471a3; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, sans-serif; background: var(--fundo); color: var(--texto); height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 6px 10px; background: #fff; border-bottom: 1px solid var(--borda); }
+  header h1 { font-size: 15px; margin: 0 6px 0 0; }
+  button, select, input { font: inherit; font-size: 14px; padding: 3px 8px; }
+  .classes button { border: 2px solid transparent; border-radius: 4px; color: #fff; }
+  .classes button[data-c=ok] { background: var(--ok); } .classes button[data-c=recorte] { background: var(--recorte); }
+  .classes button[data-c=foto] { background: var(--foto); } .classes button[data-c=duvida] { background: var(--duvida); }
+  .classes button.ativo { outline: 3px solid #000; }
+  .info { font-size: 13px; }
+  main { flex: 1; display: flex; gap: 10px; padding: 8px; min-height: 0; }
+  .painel { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; border: 1px solid var(--borda); }
+  .painel h2 { font-size: 13px; margin: 0; padding: 4px 8px; background: #eee; display: flex; justify-content: space-between; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .vista { flex: 1; overflow: auto; background: #222; display: flex; align-items: flex-start; justify-content: center; min-height: 0; }
+  #atualImg { max-height: 100%; max-width: 100%; display: block; }
+  .vista.zoom { display: block; }
+  .vista.zoom #atualImg { max-height: none; max-width: none; width: auto; cursor: zoom-out; }
+  #atualImg { cursor: zoom-in; }
+  #editor { display: none; }
+  #area { position: relative; user-select: none; cursor: crosshair; line-height: 0; margin: auto; }
+  #tela { max-height: calc(100vh - 150px); max-width: 100%; display: block; }
+  #ret { position: absolute; border: 2px solid var(--recorte); color: var(--recorte); background: rgba(211,84,0,.12); display: none; pointer-events: none; }
+  #ret::before, #ret::after { content: ""; position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid currentColor; }
+  #ret::before { left: -7px; top: -7px; } #ret::after { right: -7px; bottom: -7px; }
+
+  #grade { position: absolute; inset: 0; pointer-events: none;
+           background-image: linear-gradient(rgba(0,160,255,.5) 1px, transparent 1px), linear-gradient(90deg, rgba(0,160,255,.5) 1px, transparent 1px);
+           background-size: 40px 40px; }
+  input[type=range] { width: 120px; padding: 0; }
+  input[type=number] { width: 70px; }
+  #nota { width: 220px; }
+  kbd { border: 1px solid var(--borda); border-radius: 3px; padding: 0 4px; background: #fff; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Revisar e corrigir</h1>
+  <button id="ant" title="Seta para a esquerda">&larr;</button>
+  <select id="sel" aria-label="Página"></select>
+  <button id="prox" title="Seta para a direita">&rarr;</button>
+  <select id="filtro" aria-label="Mostrar">
+    <option value="todas">Todas</option>
+    <option value="pendentes">Não revisadas</option>
+    <option value="marcar">Refazer · falta marcar o recorte</option>
+    <option value="aplicar">Refazer · marcado, falta rodar os scripts</option>
+    <option value="conferir">Refazer · aplicado, falta conferir</option>
+    <option value="foto">Pegar do original</option>
+    <option value="duvida">Dúvida</option>
+    <option value="ok">OK</option>
+  </select>
+  <span class="classes">
+    <button data-c="ok">1 OK</button>
+    <button data-c="recorte">2 Refazer recorte</button>
+    <button data-c="foto">3 Pegar do original</button>
+    <button data-c="duvida">4 Dúvida</button>
+  </span>
+  <input id="nota" placeholder="Observação (opcional)" aria-label="Observação">
+  <label><input type="checkbox" id="avancar" checked> Avançar ao classificar</label>
+  <button id="expRevisao">Baixar revisao.csv</button>
+  <button id="expRecortes"><strong>Baixar recortes.csv</strong></button>
+  <span class="info" id="contagem"></span>
+</header>
+<main>
+  <section class="painel">
+    <h2><span id="titulo"></span><span>Versão atual do site · clique na imagem para ampliar</span></h2>
+    <div class="vista" id="vista"><img id="atualImg" alt="Versão atual da página"></div>
+  </section>
+  <section class="painel" id="editor">
+    <h2>
+      <span><strong id="fonteInfo"></strong> · arraste para desenhar, puxe bordas/cantos para ajustar, arraste por dentro para mover, <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz</span>
+      <span>
+        Girar <button id="menos">&minus;0,1°</button>
+        <input type="range" id="ang" min="-15" max="15" step="0.1" value="0" aria-label="Ângulo">
+        <button id="mais">+0,1°</button>
+        <input type="number" id="angNum" step="0.1" value="0" aria-label="Ângulo em graus">
+        <button id="limpar">Limpar recorte</button>
+      </span>
+    </h2>
+    <div class="vista" style="background:#fff; align-items:center">
+      <div id="area"><canvas id="tela"></canvas><div id="grade"></div><div id="ret"></div></div>
+    </div>
+  </section>
+</main>
+<script>
+const TOTAL = 696;
+const MANUAIS = new Set(["OPOVO_001", "OPOVO_002", "OPOVO_003", "OPOVO_004", "OPOVO_005", "OPOVO_006", "OPOVO_007", "OPOVO_008", "OPOVO_009", "OPOVO_010", "OPOVO_011", "OPOVO_012", "OPOVO_013", "OPOVO_014", "OPOVO_018", "OPOVO_020", "OPOVO_022", "OPOVO_024", "OPOVO_026", "OPOVO_028", "OPOVO_030", "OPOVO_032", "OPOVO_034", "OPOVO_036", "OPOVO_038", "OPOVO_040", "OPOVO_042", "OPOVO_046", "OPOVO_052", "OPOVO_058", "OPOVO_060", "OPOVO_062", "OPOVO_064", "OPOVO_068", "OPOVO_072", "OPOVO_078", "OPOVO_084", "OPOVO_086", "OPOVO_088", "OPOVO_090", "OPOVO_094", "OPOVO_096", "OPOVO_098", "OPOVO_100", "OPOVO_102", "OPOVO_104", "OPOVO_106", "OPOVO_108", "OPOVO_110", "OPOVO_112", "OPOVO_114", "OPOVO_116", "OPOVO_118", "OPOVO_120", "OPOVO_122", "OPOVO_124", "OPOVO_126", "OPOVO_128", "OPOVO_130", "OPOVO_132", "OPOVO_134", "OPOVO_136", "OPOVO_138", "OPOVO_140", "OPOVO_142", "OPOVO_144", "OPOVO_146", "OPOVO_148", "OPOVO_152", "OPOVO_154", "OPOVO_156", "OPOVO_158", "OPOVO_160", "OPOVO_162", "OPOVO_164", "OPOVO_166", "OPOVO_168", "OPOVO_170", "OPOVO_172", "OPOVO_174", "OPOVO_176", "OPOVO_178", "OPOVO_180", "OPOVO_184", "OPOVO_186", "OPOVO_188", "OPOVO_190", "OPOVO_192", "OPOVO_194", "OPOVO_196", "OPOVO_198", "OPOVO_202", "OPOVO_204", "OPOVO_206", "OPOVO_208", "OPOVO_210", "OPOVO_212", "OPOVO_216", "OPOVO_218", "OPOVO_220", "OPOVO_228", "OPOVO_349", "OPOVO_353", "OPOVO_357", "OPOVO_613", "OPOVO_672", "OPOVO_674", "OPOVO_676", "OPOVO_678", "OPOVO_691", "OPOVO_692", "OPOVO_693", "OPOVO_694", "OPOVO_695", "OPOVO_696"]);
+const IIIF = 'http://localhost:8182/iiif/3/';
+const MINI = '/miniaturas/';
+const MINI_ORIG = '/miniaturas_originais/';   // miniaturas das fotos da câmera (para "Pegar do original")
+const CHAVE_REV = 'opovo-revisao-v2';
+const CHAVE_REC = 'opovo-recortes-v1';   // mesmo armazenamento da ferramenta recorte.html
+const CHAVE_EXTRA = 'opovo-recortes-extra-v1';
+const NOMES = { ok: 'OK', recorte: 'Refazer recorte', foto: 'Pegar do original', duvida: 'Dúvida' };
+const ETAPAS = { marcar: 'falta marcar', aplicar: 'falta rodar os scripts', conferir: 'aplicado, falta conferir' };
+function ler(k, padrao) { try { return JSON.parse(localStorage.getItem(k) || padrao); } catch (e) { return JSON.parse(padrao); } }
+function gravar(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+let rev = ler(CHAVE_REV, '{}'), rec = ler(CHAVE_REC, '{}'), extras = ler(CHAVE_EXTRA, '[]');
+// aproveita as marcações da página de revisão anterior, se existirem
+const antigas = ler('opovo-revisao-v1', '{}');
+Object.keys(antigas).forEach(n => { if (!rev[n]) rev[n] = { c: antigas[n] }; });
+gravar(CHAVE_REV, rev);
+
+const TODOS = Array.from({ length: TOTAL }, (_, k) => 'OPOVO_' + String(k + 1).padStart(3, '0'));
+let lista = TODOS.slice(), i = 0;
+const $ = id => document.getElementById(id);
+const sel = $('sel'), vista = $('vista'), atualImg = $('atualImg');
+
+// Recortes que os scripts já aplicaram: lidos do estado_recortes.json gerado pelo aplicar-recortes.ps1.
+let aplicados = {};
+async function lerAplicados() {
+  try {
+    const t = await (await fetch('/tiffs_recortados/estado_recortes.json', { cache: 'no-store' })).text();
+    aplicados = JSON.parse(t.replace(/^\uFEFF/, ''));
+  } catch (e) { aplicados = {}; }
+}
+function chaveRec(n) {
+  const a = rec[n]; if (!a || !a.r) return null;
+  const k = [...a.r, a.w, a.h, Number(a.ang || 0).toFixed(1)];
+  if (a.fonte === 'original') k.push('original');
+  return k.join('|');
+}
+// Páginas com editor: "Refazer recorte" (usa o TIFF da pipeline) e "Pegar do original" (usa a foto da câmera).
+function editavel(n) { return !!rev[n] && (rev[n].c === 'recorte' || rev[n].c === 'foto'); }
+function fonteDe(n) { return rev[n] && rev[n].c === 'foto' ? 'original' : 'tiff'; }
+// Em que ponto está uma página que precisa de recorte.
+function etapa(n) {
+  if (!editavel(n)) return null;
+  const k = chaveRec(n);
+  if (!k) return 'marcar';
+  return aplicados[n] === k ? 'conferir' : 'aplicar';
+}
+function rotulo(n) {
+  const r = rev[n]; if (!r) return 'não revisada';
+  if (r.c === 'recorte') return 'Refazer · ' + ETAPAS[etapa(n)];
+  if (r.c === 'foto') return 'Original · ' + ETAPAS[etapa(n)];
+  return NOMES[r.c];
+}
+function passa(n, f) {
+  if (f === 'todas') return true;
+  if (f === 'pendentes') return !rev[n];
+  if (ETAPAS[f]) return etapa(n) === f;
+  return !!rev[n] && rev[n].c === f;
+}
+// Remonta a lista do filtro e abre "alvo" (ou, se ele saiu do filtro, a página que ficou na mesma posição).
+function montar(alvo, posicao) {
+  const f = $('filtro').value;
+  if (alvo === undefined) alvo = lista[i];
+  lista = TODOS.filter(n => passa(n, f));
+  const vazio = !lista.length;
+  if (vazio) lista = [alvo || TODOS[0]];
+  sel.innerHTML = '';
+  lista.forEach((n, k) => { const o = document.createElement('option'); o.value = k; o.textContent = n + ' · ' + rotulo(n); sel.appendChild(o); });
+  let k = lista.indexOf(alvo);
+  if (k < 0) k = Math.min(posicao === undefined ? 0 : posicao, lista.length - 1);
+  abrir(k);
+  if (vazio) $('titulo').textContent = 'Nenhuma página neste filtro.';
+}
+function atualizarRotulos() {
+  lista.forEach((n, k) => { if (sel.options[k]) sel.options[k].textContent = n + ' · ' + rotulo(n); });
+  const n = nome();
+  $('titulo').textContent = n + (MANUAIS.has(n) ? ' · recortada à mão' : ' · recorte da pipeline') + ' · ' + rotulo(n);
+  contar();
+}
+function nome() { return lista[i]; }
+function contar() {
+  const c = { ok: 0, recorte: 0, foto: 0, duvida: 0 };
+  Object.values(rev).forEach(r => c[r.c]++);
+  const e = { marcar: 0, aplicar: 0, conferir: 0 };
+  TODOS.forEach(n => { const x = etapa(n); if (x) e[x]++; });
+  const feitas = Object.keys(rev).length;
+  $('contagem').textContent = `Revisadas ${feitas}/${TOTAL} · OK ${c.ok} · Refazer ${c.recorte} (marcar ${e.marcar}, rodar scripts ${e.aplicar}, conferir ${e.conferir}) · Pegar do original ${c.foto} · Dúvida ${c.duvida}`;
+}
+function abrir(k) {
+  i = Math.max(0, Math.min(lista.length - 1, k));
+  sel.value = i;
+  const n = nome(), r = rev[n];
+  $('titulo').textContent = n + (MANUAIS.has(n) ? ' · recortada à mão' : ' · recorte da pipeline') + ' · ' + rotulo(n);
+  document.querySelectorAll('.classes button').forEach(b => b.classList.toggle('ativo', !!r && b.dataset.c === r.c));
+  $('nota').value = r && r.nota || '';
+  vista.classList.remove('zoom');
+  atualImg.src = IIIF + n + '.tif/full/!1600,1600/0/default.jpg';
+  const editar = editavel(n);
+  $('editor').style.display = editar ? 'flex' : 'none';
+  if (editar) carregarEditor();
+  contar();
+}
+function classificar(c) {
+  const n = nome();
+  rev[n] = Object.assign(rev[n] || {}, { c });
+  gravar(CHAVE_REV, rev);
+  if (c === 'recorte' || c === 'foto' || !$('avancar').checked) { montar(n, i); return; }   // fica na página (abre o editor)
+  montar(lista[i + 1] || n, i);
+}
+document.querySelectorAll('.classes button').forEach(b => b.onclick = () => classificar(b.dataset.c));
+$('nota').onchange = () => { const n = nome(); if (!rev[n]) return; rev[n].nota = $('nota').value; gravar(CHAVE_REV, rev); };
+function alternarZoom() {
+  const ampliar = !vista.classList.contains('zoom');
+  vista.classList.toggle('zoom', ampliar);
+  // ao ampliar, troca pela imagem em resolução completa (vinda do TIFF piramidal)
+  atualImg.src = IIIF + nome() + '.tif/full/' + (ampliar ? 'max' : '!1600,1600') + '/0/default.jpg';
+}
+atualImg.onclick = alternarZoom;
+$('ant').onclick = () => abrir(i - 1);
+$('prox').onclick = () => abrir(i + 1);
+sel.onchange = () => abrir(+sel.value);
+$('filtro').onchange = () => montar();
+
+// ---------- editor de recorte (mesma lógica do recorte.html) ----------
+const tela = $('tela'), ctx = tela.getContext('2d'), ret = $('ret');
+const fonte = new Image();
+let inicio = null;
+function recAtual() { return rec[nome()] || {}; }
+function guardarRec(campos) {
+  const n = nome();
+  rec[n] = Object.assign(recAtual(), campos, { fonte: fonteDe(n) });
+  if (!MANUAIS.has(n) && !extras.includes(n)) extras.push(n);
+  gravar(CHAVE_REC, rec); gravar(CHAVE_EXTRA, extras);
+  atualizarRotulos();
+}
+function angulo() { return Number(recAtual().ang || 0); }
+function escala() { return tela.width / tela.clientWidth; }
+function carregarEditor() {
+  const n = nome(), f = fonteDe(n);
+  // um recorte marcado sobre outra fonte (TIFF x foto original) não vale para esta: começa do zero
+  if (rec[n] && (rec[n].fonte || 'tiff') !== f) { delete rec[n]; gravar(CHAVE_REC, rec); setTimeout(atualizarRotulos); }
+  $('fonteInfo').textContent = f === 'original' ? 'Foto original da câmera' : 'TIFF da pipeline';
+  $('ang').value = angulo(); $('angNum').value = angulo().toFixed(1); ret.style.display = 'none';
+  fonte.src = (f === 'original' ? MINI_ORIG : MINI) + n + '.jpg';
+}
+fonte.onerror = () => {
+  tela.width = 600; tela.height = 120; ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, 600, 120);
+  ctx.fillStyle = '#c0392b'; ctx.font = '18px system-ui';
+  ctx.fillText('Foto original não encontrada para ' + nome() + '.', 20, 50);
+  ctx.fillText('Pedir à professora ou gerar a miniatura.', 20, 80);
+};
+fonte.onload = renderizar;
+function renderizar() {
+  const w = fonte.naturalWidth, h = fonte.naturalHeight, t = angulo() * Math.PI / 180;
+  const bw = Math.round(w * Math.abs(Math.cos(t)) + h * Math.abs(Math.sin(t)));
+  const bh = Math.round(w * Math.abs(Math.sin(t)) + h * Math.abs(Math.cos(t)));
+  tela.width = bw; tela.height = bh;
+  const a0 = recAtual();
+  if (a0.r) { const [x, y, w, h] = a0.r; const nx = Math.min(x, Math.max(0, bw - 10)), ny = Math.min(y, Math.max(0, bh - 10)); a0.r = [nx, ny, Math.min(w, bw - nx), Math.min(h, bh - ny)]; }
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, bw, bh);
+  ctx.save(); ctx.translate(bw / 2, bh / 2); ctx.rotate(t); ctx.drawImage(fonte, -w / 2, -h / 2); ctx.restore();
+  desenhar();
+}
+function desenhar() {
+  const r = recAtual().r;
+  if (!r) { ret.style.display = 'none'; return; }
+  const s = escala();
+  Object.assign(ret.style, { display: 'block', left: r[0] / s + 'px', top: r[1] / s + 'px', width: r[2] / s + 'px', height: r[3] / s + 'px' });
+}
+function definirAngulo(v) {
+  v = Math.max(-45, Math.min(45, Math.round(Number(v) * 10) / 10));
+  if (isNaN(v)) return;
+  const a = recAtual();
+  guardarRec({ ang: v, torto: v !== 0 ? true : a.torto, pular: false });
+  $('ang').value = v; $('angNum').value = v.toFixed(1); renderizar();
+}
+$('ang').oninput = () => definirAngulo($('ang').value);
+$('angNum').onchange = () => definirAngulo($('angNum').value);
+$('menos').onclick = () => definirAngulo(angulo() - 0.1);
+$('mais').onclick = () => definirAngulo(angulo() + 0.1);
+$('limpar').onclick = () => { delete rec[nome()]; gravar(CHAVE_REC, rec); carregarEditor(); atualizarRotulos(); };
+function pos(ev) {
+  const b = tela.getBoundingClientRect(), s = escala();
+  return [Math.max(0, Math.min(b.width, ev.clientX - b.left)) * s, Math.max(0, Math.min(b.height, ev.clientY - b.top)) * s];
+}
+const area = $('area');
+const REC = () => recAtual(), NOME = () => nome(), FONTE = () => fonte;
+const RECSET = a => { a.fonte = fonteDe(nome()); rec[nome()] = a; };
+const SALVAR_REC = a => { rec[nome()] = a; guardarRec({}); };
+const APOS_MUDAR = () => {};
+
+// ---------- retângulo editável: desenhar, mover, redimensionar e desfazer ----------
+const BORDA = 10; // tolerância em pixels de tela para pegar uma borda
+let arrasto = null, historico = {};
+function retTela() {
+  const r = REC().r; if (!r) return null;
+  const s = escala(); return [r[0] / s, r[1] / s, r[2] / s, r[3] / s];
+}
+function zonaEm(ev) {
+  const t = retTela(); if (!t) return null;
+  const b = tela.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  const [l, tp, w, h] = t, rr = l + w, bb = tp + h;
+  if (x < l - BORDA || x > rr + BORDA || y < tp - BORDA || y > bb + BORDA) return null;
+  let z = '';
+  if (Math.abs(y - tp) <= BORDA) z += 'n'; else if (Math.abs(y - bb) <= BORDA) z += 's';
+  if (Math.abs(x - l) <= BORDA) z += 'w'; else if (Math.abs(x - rr) <= BORDA) z += 'e';
+  if (z) return z;
+  return (x > l && x < rr && y > tp && y < bb) ? 'mover' : null;
+}
+const CURSOR = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize', mover: 'move' };
+function guardarHistorico() {
+  const n = NOME(); (historico[n] = historico[n] || []).push(JSON.stringify(REC().r || null));
+  if (historico[n].length > 50) historico[n].shift();
+}
+function desfazer() {
+  const n = NOME(), h = historico[n]; if (!h || !h.length) return;
+  const r = JSON.parse(h.pop());
+  const a = REC(); if (r) a.r = r; else delete a.r;
+  SALVAR_REC(a); desenhar(); APOS_MUDAR();
+}
+area.addEventListener('mousedown', ev => {
+  ev.preventDefault();
+  const p = pos(ev), z = zonaEm(ev);
+  guardarHistorico();
+  arrasto = z ? { modo: z, p0: p, r0: REC().r.slice() } : { modo: 'novo', p0: p };
+});
+area.addEventListener('mousemove', ev => { if (!arrasto) area.style.cursor = CURSOR[zonaEm(ev)] || 'crosshair'; });
+window.addEventListener('mousemove', ev => {
+  if (!arrasto) return;
+  const p = pos(ev), W = tela.width, H = tela.height;
+  let r;
+  if (arrasto.modo === 'novo') {
+    r = [Math.min(arrasto.p0[0], p[0]), Math.min(arrasto.p0[1], p[1]), Math.abs(p[0] - arrasto.p0[0]), Math.abs(p[1] - arrasto.p0[1])];
+  } else {
+    const dx = p[0] - arrasto.p0[0], dy = p[1] - arrasto.p0[1];
+    let [x, y, w, h] = arrasto.r0, x2 = x + w, y2 = y + h;
+    if (arrasto.modo === 'mover') {
+      x = Math.max(0, Math.min(W - w, x + dx)); y = Math.max(0, Math.min(H - h, y + dy)); x2 = x + w; y2 = y + h;
+    } else {
+      if (arrasto.modo.includes('n')) y = Math.max(0, Math.min(y2 - 10, y + dy));
+      if (arrasto.modo.includes('s')) y2 = Math.min(H, Math.max(y + 10, y2 + dy));
+      if (arrasto.modo.includes('w')) x = Math.max(0, Math.min(x2 - 10, x + dx));
+      if (arrasto.modo.includes('e')) x2 = Math.min(W, Math.max(x + 10, x2 + dx));
+    }
+    r = [x, y, x2 - x, y2 - y];
+  }
+  const a = REC(); a.r = r.map(Math.round); a.w = FONTE().naturalWidth; a.h = FONTE().naturalHeight; a.pular = false;
+  RECSET(a); desenhar();
+});
+window.addEventListener('mouseup', () => {
+  if (!arrasto) return;
+  arrasto = null;
+  const a = REC();
+  if (a.r && (a.r[2] < 10 || a.r[3] < 10)) delete a.r;
+  SALVAR_REC(a); desenhar(); APOS_MUDAR();
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); desfazer(); }
+});
+
+window.addEventListener('resize', desenhar);
+
+// ---------- teclado ----------
+document.addEventListener('keydown', ev => {
+  const t = ev.target;
+  if (t.tagName === 'SELECT' || (t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'range')) return;
+  const mapa = { '1': 'ok', '2': 'recorte', '3': 'foto', '4': 'duvida' };
+  if (mapa[ev.key]) { classificar(mapa[ev.key]); ev.preventDefault(); }
+  if (ev.key === 'ArrowRight') { abrir(i + 1); ev.preventDefault(); }
+  if (ev.key === 'ArrowLeft') { abrir(i - 1); ev.preventDefault(); }
+  if ((ev.key === 'z' || ev.key === 'Z') && !ev.ctrlKey && !ev.metaKey) alternarZoom();
+  if ((ev.key === 'q' || ev.key === 'Q') && editavel(nome())) definirAngulo(angulo() - 0.1);
+  if ((ev.key === 'e' || ev.key === 'E') && editavel(nome())) definirAngulo(angulo() + 0.1);
+});
+
+// ---------- exportação ----------
+function baixar(nomeArquivo, linhas) {
+  const blob = new Blob([linhas.join('\r\n') + '\r\n'], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nomeArquivo; a.click();
+}
+$('expRevisao').onclick = () => {
+  const l = ['arquivo,situacao,recorte_manual,observacao'];
+  TODOS.forEach(n => { const r = rev[n]; if (r) l.push([n, NOMES[r.c], MANUAIS.has(n) ? 'sim' : 'nao', '"' + (r.nota || '').replace(/"/g, '""') + '"'].join(',')); });
+  baixar('revisao.csv', ['﻿' + l[0]].concat(l.slice(1)));
+};
+$('expRecortes').onclick = () => {
+  const l = ['arquivo,x,y,largura,altura,miniatura_largura,miniatura_altura,torta,nao_recortar,angulo,fonte'];
+  TODOS.forEach(n => {
+    const a = rec[n]; if (!a) return;
+    const r = a.r || ['', '', '', ''];
+    l.push([n, ...r, a.w || '', a.h || '', a.torto ? 'sim' : 'nao', a.pular ? 'sim' : 'nao', Number(a.ang || 0).toFixed(1), a.fonte || 'tiff'].join(','));
+  });
+  baixar('recortes.csv', l);
+};
+lerAplicados().then(() => montar(TODOS[0]));
+</script>
+</body>
+</html>

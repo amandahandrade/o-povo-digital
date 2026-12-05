@@ -31,8 +31,13 @@ foreach ($arquivo in $arquivos) {
     $i++
     $destino = Join-Path $Saida ($arquivo.BaseName + '.tif')
     if (Test-Path $destino) {
-        Write-Host "[$i/$total] ja existe, pulando: $($arquivo.Name)"
-        continue
+        # So refaz se o arquivo de entrada for mais novo (ex.: um recorte refeito).
+        if ($arquivo.LastWriteTime -le (Get-Item $destino).LastWriteTime) {
+            Write-Host "[$i/$total] ja existe, pulando: $($arquivo.Name)"
+            continue
+        }
+        Write-Host "[$i/$total] entrada mais nova, refazendo: $($arquivo.Name)"
+        Remove-Item $destino
     }
     Write-Host "[$i/$total] convertendo: $($arquivo.Name)"
     & vips tiffsave $arquivo.FullName $destino --tile --pyramid --tile-width 512 --tile-height 512 --compression deflate

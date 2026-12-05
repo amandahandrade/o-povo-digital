@@ -17,7 +17,10 @@
   main { display: flex; gap: 16px; padding: 12px; align-items: flex-start; }
   #area { position: relative; user-select: none; cursor: crosshair; line-height: 0; }
   #tela { max-height: calc(100vh - 110px); max-width: 70vw; display: block; background: #000; }
-  #ret { position: absolute; border: 2px solid var(--destaque); background: rgba(192,57,43,.12); display: none; pointer-events: none; }
+  #ret { position: absolute; border: 2px solid var(--destaque); color: var(--destaque); background: rgba(192,57,43,.12); display: none; pointer-events: none; }
+  #ret::before, #ret::after { content: ""; position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid currentColor; }
+  #ret::before { left: -7px; top: -7px; } #ret::after { right: -7px; bottom: -7px; }
+
   #grade { position: absolute; inset: 0; pointer-events: none; display: none;
            background-image: linear-gradient(rgba(0,160,255,.55) 1px, transparent 1px), linear-gradient(90deg, rgba(0,160,255,.55) 1px, transparent 1px);
            background-size: 40px 40px; }
@@ -61,7 +64,7 @@
     <p><strong>Como usar</strong><br>
       1. Se a página estiver inclinada, gire até as linhas do texto ficarem paralelas à grade. Use <kbd>Q</kbd> e <kbd>E</kbd> para ajustes de 0,1°.<br>
       2. Depois de girar, arraste o mouse da borda superior esquerda até a inferior direita da página.<br>
-      3. Mudar o ângulo apaga o retângulo; marque o recorte por último.<br>
+      3. Para corrigir, puxe as bordas ou cantos do retângulo, ou arraste por dentro para mover. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz.<br>
       4. Marque <em>Não recortar</em> se a imagem deve ficar como está.<br>
       5. Avance com <kbd>D</kbd> e volte com <kbd>A</kbd>.<br>
       6. Para revisar uma imagem fora da lista, digite o número e clique em <em>Abrir imagem</em>.<br>
@@ -108,6 +111,8 @@ function renderizar() {
   const bw = Math.round(w * Math.abs(Math.cos(t)) + h * Math.abs(Math.sin(t)));
   const bh = Math.round(w * Math.abs(Math.sin(t)) + h * Math.abs(Math.cos(t)));
   tela.width = bw; tela.height = bh;
+  const a0 = atual();
+  if (a0.r) { const [x, y, w, h] = a0.r; const nx = Math.min(x, Math.max(0, bw - 10)), ny = Math.min(y, Math.max(0, bh - 10)); a0.r = [nx, ny, Math.min(w, bw - nx), Math.min(h, bh - ny)]; }
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, bw, bh);
   ctx.save(); ctx.translate(bw / 2, bh / 2); ctx.rotate(t); ctx.drawImage(img, -w / 2, -h / 2); ctx.restore();
   desenhar();
@@ -144,7 +149,7 @@ window.addEventListener('resize', desenhar);
 function definirAngulo(v) {
   v = Math.max(-45, Math.min(45, Math.round(Number(v) * 10) / 10));
   if (isNaN(v) || v === angulo()) { mostrarAngulo(); return; }
-  const a = atual(); delete a.r; dados[nome()] = a;
+  const a = atual();
   guardar({ ang: v, torto: v !== 0 ? true : a.torto });
   torto.checked = !!atual().torto;
   mostrarAngulo(); renderizar(); atualizarTexto();
@@ -161,21 +166,80 @@ function pos(ev) {
   const x = Math.max(0, Math.min(b.width, ev.clientX - b.left)), y = Math.max(0, Math.min(b.height, ev.clientY - b.top));
   return [x * s, y * s];
 }
-area.addEventListener('mousedown', ev => { ev.preventDefault(); inicio = pos(ev); });
+const REC = () => atual(), NOME = () => nome(), FONTE = () => img;
+const RECSET = a => { dados[nome()] = a; };
+const SALVAR_REC = a => { dados[nome()] = a; salvar(); };
+const APOS_MUDAR = () => atualizarTexto();
+
+// ---------- retângulo editável: desenhar, mover, redimensionar e desfazer ----------
+const BORDA = 10; // tolerância em pixels de tela para pegar uma borda
+let arrasto = null, historico = {};
+function retTela() {
+  const r = REC().r; if (!r) return null;
+  const s = escala(); return [r[0] / s, r[1] / s, r[2] / s, r[3] / s];
+}
+function zonaEm(ev) {
+  const t = retTela(); if (!t) return null;
+  const b = tela.getBoundingClientRect(), x = ev.clientX - b.left, y = ev.clientY - b.top;
+  const [l, tp, w, h] = t, rr = l + w, bb = tp + h;
+  if (x < l - BORDA || x > rr + BORDA || y < tp - BORDA || y > bb + BORDA) return null;
+  let z = '';
+  if (Math.abs(y - tp) <= BORDA) z += 'n'; else if (Math.abs(y - bb) <= BORDA) z += 's';
+  if (Math.abs(x - l) <= BORDA) z += 'w'; else if (Math.abs(x - rr) <= BORDA) z += 'e';
+  if (z) return z;
+  return (x > l && x < rr && y > tp && y < bb) ? 'mover' : null;
+}
+const CURSOR = { n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', ne: 'nesw-resize', sw: 'nesw-resize', nw: 'nwse-resize', se: 'nwse-resize', mover: 'move' };
+function guardarHistorico() {
+  const n = NOME(); (historico[n] = historico[n] || []).push(JSON.stringify(REC().r || null));
+  if (historico[n].length > 50) historico[n].shift();
+}
+function desfazer() {
+  const n = NOME(), h = historico[n]; if (!h || !h.length) return;
+  const r = JSON.parse(h.pop());
+  const a = REC(); if (r) a.r = r; else delete a.r;
+  SALVAR_REC(a); desenhar(); APOS_MUDAR();
+}
+area.addEventListener('mousedown', ev => {
+  ev.preventDefault();
+  const p = pos(ev), z = zonaEm(ev);
+  guardarHistorico();
+  arrasto = z ? { modo: z, p0: p, r0: REC().r.slice() } : { modo: 'novo', p0: p };
+});
+area.addEventListener('mousemove', ev => { if (!arrasto) area.style.cursor = CURSOR[zonaEm(ev)] || 'crosshair'; });
 window.addEventListener('mousemove', ev => {
-  if (!inicio) return;
-  const p = pos(ev);
-  const r = [Math.min(inicio[0], p[0]), Math.min(inicio[1], p[1]), Math.abs(p[0] - inicio[0]), Math.abs(p[1] - inicio[1])];
-  dados[nome()] = Object.assign(atual(), { r: r.map(Math.round), w: img.naturalWidth, h: img.naturalHeight });
-  desenhar();
+  if (!arrasto) return;
+  const p = pos(ev), W = tela.width, H = tela.height;
+  let r;
+  if (arrasto.modo === 'novo') {
+    r = [Math.min(arrasto.p0[0], p[0]), Math.min(arrasto.p0[1], p[1]), Math.abs(p[0] - arrasto.p0[0]), Math.abs(p[1] - arrasto.p0[1])];
+  } else {
+    const dx = p[0] - arrasto.p0[0], dy = p[1] - arrasto.p0[1];
+    let [x, y, w, h] = arrasto.r0, x2 = x + w, y2 = y + h;
+    if (arrasto.modo === 'mover') {
+      x = Math.max(0, Math.min(W - w, x + dx)); y = Math.max(0, Math.min(H - h, y + dy)); x2 = x + w; y2 = y + h;
+    } else {
+      if (arrasto.modo.includes('n')) y = Math.max(0, Math.min(y2 - 10, y + dy));
+      if (arrasto.modo.includes('s')) y2 = Math.min(H, Math.max(y + 10, y2 + dy));
+      if (arrasto.modo.includes('w')) x = Math.max(0, Math.min(x2 - 10, x + dx));
+      if (arrasto.modo.includes('e')) x2 = Math.min(W, Math.max(x + 10, x2 + dx));
+    }
+    r = [x, y, x2 - x, y2 - y];
+  }
+  const a = REC(); a.r = r.map(Math.round); a.w = FONTE().naturalWidth; a.h = FONTE().naturalHeight; a.pular = false;
+  RECSET(a); desenhar();
 });
 window.addEventListener('mouseup', () => {
-  if (!inicio) return;
-  inicio = null;
-  const a = atual();
+  if (!arrasto) return;
+  arrasto = null;
+  const a = REC();
   if (a.r && (a.r[2] < 10 || a.r[3] < 10)) delete a.r;
-  salvar(); desenhar(); atualizarTexto();
+  SALVAR_REC(a); desenhar(); APOS_MUDAR();
 });
+document.addEventListener('keydown', ev => {
+  if ((ev.ctrlKey || ev.metaKey) && (ev.key === 'z' || ev.key === 'Z')) { ev.preventDefault(); desfazer(); }
+});
+
 torto.onchange = () => { guardar({ torto: torto.checked }); };
 pular.onchange = () => { guardar({ pular: pular.checked }); atualizarTexto(); };
 document.getElementById('limpar').onclick = () => { delete dados[nome()]; salvar(); abrir(i); };
