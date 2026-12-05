@@ -50,7 +50,7 @@ Quando o recorte de uma página muda, só o TIFF dela é refeito. As outras pág
 
 Pasta `tiffs_recortados/`, com 696 TIFFs LZW, mais:
 
-- `registro_recortes.csv`, com as colunas `arquivo,esquerda,topo,largura,altura,largura_original,altura_original,torta,data,angulo,fonte`. Contém 974 linhas: 696 páginas, das quais 228 foram recortadas mais de uma vez durante a revisão.
+- `registro_recortes.csv`, com as colunas `arquivo,esquerda,topo,largura,altura,largura_original,altura_original,torta,data,angulo,fonte`. Em 5/12/2026, continha 981 linhas para as 696 páginas: 228 páginas foram recortadas mais de uma vez durante a revisão.
 - `estado_recortes.json`, com o último recorte aplicado a cada página.
 
 Em 4/12/2026, a conferência visual final no painel esquerdo, com o Cantaloupe reiniciado, não encontrou nenhuma página a refazer.

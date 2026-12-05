@@ -22051,8 +22051,8 @@
                                                   "OPOVO_566"
                                               ]
                                 },
-                      "width":  1689,
-                      "height":  2100,
+                      "width":  3299,
+                      "height":  4834,
                       "items":  [
                                     {
                                         "id":  "http://localhost:8001/canvas/566/pagina",
@@ -22067,8 +22067,8 @@
                                                                        "id":  "http://localhost:8182/iiif/3/OPOVO_566.tif/full/max/0/default.jpg",
                                                                        "type":  "Image",
                                                                        "format":  "image/jpeg",
-                                                                       "width":  1689,
-                                                                       "height":  2100,
+                                                                       "width":  3299,
+                                                                       "height":  4834,
                                                                        "service":  [
                                                                                        {
                                                                                            "id":  "http://localhost:8182/iiif/3/OPOVO_566.tif",

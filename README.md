@@ -15,10 +15,10 @@ Projeto de extensão do IFSul, com execução de setembro de 2026 a agosto de 20
 
 ## Estado atual
 
-Atualização: 4 de dezembro de 2026.
+Atualização: 5 de dezembro de 2026.
 
 - **Implementado e testado localmente:** 696 páginas recortadas e revisadas visualmente, convertidas em TIFF piramidal e exibidas no Mirador pelo Cantaloupe, com um manifesto IIIF de 696 páginas.
-- **Pendente:** a página OPOVO_566 foi recortada do TIFF da pipeline porque a foto original da câmera não foi encontrada. Ela será refeita quando a foto chegar.
+- **Entregue:** os TIFFs recortados e os piramidais estão no OneDrive do projeto (pasta `O_POVO`).
 - **Planejado:** índice por número do jornal no Mirador, integração das transcrições em XML/TEI e publicação no servidor do IFSul.
 
 ## Arquitetura
